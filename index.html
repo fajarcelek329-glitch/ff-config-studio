@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FF Config Studio</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+  background: #11121b;
+  color: white;
+  font-family: Arial, sans-serif;
+  padding: 20px;
+  margin: 0;
+}
+
+h1 {
+  color: #a78bfa;
+  text-align: center;
+  margin-top: 35px;
+}
+
+.subtitle {
+  text-align: center;
+  color: #bbb;
+}
+
+.card {
+  background: #252638;
+  padding: 20px;
+  border-radius: 16px;
+  margin-top: 22px;
+}
+
+.upload {
+  border: 2px dashed #9273df;
+  padding: 25px 12px;
+  border-radius: 13px;
+  text-align: center;
+}
+
+input[type=file] {
+  width: 100%;
+  margin-top: 15px;
+  color: white;
+}
+
+button {
+  width: 100%;
+  padding: 15px;
+  margin-top: 15px;
+  border: 0;
+  border-radius: 10px;
+  background: #8b5cf6;
+  color: white;
+  font-size: 16px;
+  font-weight: bold;
+}
+
+button:disabled {
+  opacity: .45;
+}
+
+#status, #files {
+  font-size: 14px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+small {
+  color: #bbb;
+}
+</style>
+</head>
+
+<body>
+
+<h1>FF CONFIG STUDIO</h1>
+<p class="subtitle">PERSONAL ZIP BUNDLER</p>
+
+<div class="card">
+  <h3>📦 Pilih ZIP</h3>
+  <div class="upload">
+    <h2>＋</h2>
+    <p>Pilih beberapa file ZIP sekaligus</p>
+    <input
+      type="file"
+      id="zipInput"
+      accept=".zip,application/zip"
+      multiple
+    >
+  </div>
+</div>
+
+<div class="card">
+  <h3>📁 Daftar ZIP</h3>
+  <div id="files">Belum ada file dipilih.</div>
+</div>
+
+<div class="card">
+  <h3>⚙️ Proses Bundler</h3>
+  <p><small>Struktur folder akan dipertahankan. File dengan jalur yang sama tidak akan ditimpa.</small></p>
+  <button id="processBtn" disabled>
+    GABUNGKAN ZIP
+  </button>
+  <div id="status"></div>
+</div>
+
+<div class="card">
+  <h3>⬇️ Hasil ZIP</h3>
+  <button id="downloadBtn" disabled>
+    DOWNLOAD ZIP
+  </button>
+</div>
+
+<script>
+const input = document.getElementById("zipInput");
+const filesBox = document.getElementById("files");
+const statusBox = document.getElementById("status");
+const processBtn = document.getElementById("processBtn");
+const downloadBtn = document.getElementById("downloadBtn");
+
+let selectedFiles = [];
+let resultBlob = null;
+let resultName = "HASIL_BUNDLER.zip";
+
+input.addEventListener("change", () => {
+  selectedFiles = Array.from(input.files);
+  resultBlob = null;
+  downloadBtn.disabled = true;
+  processBtn.disabled = selectedFiles.length === 0;
+  statusBox.textContent = "";
+
+  filesBox.innerHTML = "";
+
+  if (!selectedFiles.length) {
+    filesBox.textContent = "Belum ada file dipilih.";
+    return;
+  }
+
+  selectedFiles.forEach(file => {
+    const item = document.createElement("p");
+    item.textContent = "📦 " + file.name +
+      " (" + (file.size / 1024 / 1024).toFixed(2) + " MB)";
+    filesBox.appendChild(item);
+  });
+});
+
+processBtn.addEventListener("click", async () => {
+  if (!window.JSZip) {
+    statusBox.textContent =
+      "Library ZIP belum tersedia. Periksa koneksi internet.";
+    return;
+  }
+
+  processBtn.disabled = true;
+  downloadBtn.disabled = true;
+  statusBox.textContent = "Sedang membaca ZIP...";
+
+  try {
+    const output = new JSZip();
+    const usedPaths = new Set();
+    const conflicts = [];
+    let added = 0;
+
+    for (const file of selectedFiles) {
+      const archive = await JSZip.loadAsync(file);
+
+      for (const [path, entry] of Object.entries(archive.files)) {
+        if (entry.dir) continue;
+
+        if (usedPaths.has(path)) {
+          conflicts.push(file.name + " : " + path);
+          continue;
+        }
+
+        usedPaths.add(path);
+
+        const content = await entry.async("uint8array");
+
+        output.file(path, content);
+        added++;
+      }
+    }
+
+    statusBox.textContent = "Membuat ZIP hasil gabungan...";
+
+    resultBlob = await output.generateAsync({
+      type: "blob",
+      compression: "DEFLATE",
+      compressionOptions: { level: 6 }
+    });
+
+    resultName = "HASIL_BUNDLER.zip";
+    downloadBtn.disabled = false;
+
+    statusBox.textContent =
+      "Berhasil membaca " + selectedFiles.length +
+      " ZIP. Total file: " + added +
+      ". Konflik dilewati: " + conflicts.length +
+      (conflicts.length
+        ? "\nFile yang bentrok:\n" + conflicts.join("\n")
+        : "\nTidak ditemukan nama file yang bentrok.");
+
+  } catch (error) {
+    resultBlob = null;
+    statusBox.textContent =
+      "Gagal memproses ZIP: " + error.message;
+  } finally {
+    processBtn.disabled = selectedFiles.length === 0;
+  }
+});
+
+downloadBtn.addEventListener("click", () => {
+  if (!resultBlob) return;
+
+  const url = URL.createObjectURL(resultBlob);
+  const link = document.createElement("a");
+
+  link.href = url;
+  link.download = resultName;
+  link.click();
+
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+});
+</script>
+
+</body>
+</html>
+
+HTML
